@@ -1,0 +1,319 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  ArrayStore,
+  DEFAULT_LIMITS,
+  type Entry,
+  MemoryBook,
+  MemoryError,
+  type Source,
+  logFromMarkdown,
+  logToMarkdown,
+  parseBlock,
+  ruleCandidates,
+  rulesMissing,
+} from "../src/index.ts";
+
+const agent = { kind: "agent" as const, id: "chief", name: "Chief" };
+const dm: Source = { kind: "you" };
+const ops: Source = { kind: "conversation", id: "C_ops", label: "#ops" };
+const deals: Source = { kind: "conversation", id: "C_deals", label: "#deals" };
+const at = "2026-10-27T09:00:00.000Z";
+const tiny = { ...DEFAULT_LIMITS, wakeTokens: 600, rawMax: 2 };
+
+function book(limits = DEFAULT_LIMITS, entries: Entry[] = []) {
+  return new MemoryBook({ store: new ArrayStore({ entries }), limits, command: "laze memory" });
+}
+
+async function refusal(promise: Promise<unknown>): Promise<MemoryError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof MemoryError) return error;
+    throw error;
+  }
+  throw new Error("expected a refusal");
+}
+
+describe("notes", () => {
+  it("saves a tagged note with its source and says its id", async () => {
+    const memory = book();
+    const out = await memory.note({ text: '"never deploy on Fridays"', tag: "said", author: agent, source: dm, at });
+    assert.equal(out.message, "Saved as #0.");
+    assert.equal(out.entry.tag, "said");
+    assert.deepEqual(out.entry.source, dm);
+  });
+
+  it("refuses a note without exactly one provenance", async () => {
+    const error = await refusal(book().note({ text: "a line", tag: undefined, author: agent, source: dm, at }));
+    assert.equal(error.code, "memory_entry_invalid");
+    assert.match(error.message, /--said.*--observed/);
+  });
+
+  it("refuses a said entry with no quote", async () => {
+    const error = await refusal(book().note({ text: "he likes Fridays", tag: "said", author: agent, source: dm, at }));
+    assert.match(error.message, /quotes the person's words/);
+  });
+
+  it("refuses a note over the byte limit and shows the part to cut", async () => {
+    const text = `${"a".repeat(270)} tail-past-the-limit`;
+    const error = await refusal(book().note({ text, tag: "verified", author: agent, source: dm, at }));
+    assert.equal(error.code, "memory_entry_too_long");
+    assert.match(error.message, /refused: 290 bytes, limit 280/);
+    assert.match(error.message, /over the limit: "…-the-limit"/);
+  });
+
+  it("keeps a pin, and refuses a pin that is not part of the line", async () => {
+    const out = await book().note({
+      text: "Fix: `systemctl --user kill openclaw`",
+      tag: "verified",
+      author: agent,
+      source: dm,
+      pins: ["systemctl --user kill openclaw"],
+      at,
+    });
+    assert.deepEqual(out.entry.pins, ["systemctl --user kill openclaw"]);
+    const error = await refusal(
+      book().note({ text: "Fix: restart it", tag: "verified", author: agent, source: dm, pins: ["kill -9"], at }),
+    );
+    assert.match(error.message, /not part of the line/);
+  });
+});
+
+async function filled(limits = tiny, lines: { text: string; tag: Entry["tag"]; source?: Source; pins?: string[] }[]) {
+  const memory = book(limits);
+  for (const line of lines) {
+    await memory.note({ text: line.text, tag: line.tag, author: agent, source: line.source ?? dm, pins: line.pins ?? [], at });
+  }
+  return memory;
+}
+
+describe("naps", () => {
+  const pin = "XDG_RUNTIME_DIR=/run/user/0 systemctl --user kill -s KILL openclaw-gateway";
+  const lines = [
+    { text: "Laze prod moved to laze-prod", tag: "verified" as const },
+    { text: "vmd disables hotplug under 40 bits", tag: "verified" as const },
+    { text: `Gateway wedge fix: \`${pin}\``, tag: "verified" as const, pins: [pin] },
+    { text: 'Rogerio: "Forge gets no fixes"', tag: "decided" as const },
+  ];
+
+  it("refuses a nap that drops a pin or a quote, and writes nothing", async () => {
+    const fillers = Array.from({ length: 20 }, (_, i) => ({ text: `f${i}`, tag: "observed" as const }));
+    const memory = await filled(tiny, [...lines, ...fillers]);
+    const store = memory.store as ArrayStore;
+    const next = await memory.nap({ napper: "agent nova", at });
+    assert.match(next.message, /Compress memories #0-1/);
+    const saved = await memory.nap({ block: "0-1", text: "Laze prod on laze-prod, hotplug off.", napper: "agent nova", at });
+    assert.match(saved.nextNap ?? "", /Keep verbatim:\n  quote  "Forge gets no fixes"\n  pin    `XDG/);
+    const before = store.tree.length;
+    const error = await refusal(
+      memory.nap({ block: "2-3", text: "Fix: systemctl --user kill -s KILL openclaw-gateway. OpenClaw stopped.", napper: "agent nova", at }),
+    );
+    assert.equal(error.code, "memory_nap_refused");
+    assert.match(error.message, /refused: nap 2-3 loses 2 verbatim spans/);
+    assert.match(error.message, /pin missing/);
+    assert.match(error.message, /quote missing:\n {4}"Forge gets no fixes"/);
+    assert.match(error.message, /Nothing was written/);
+    assert.equal(store.tree.length, before);
+    const ok = await memory.nap({ block: "2-3", text: `Fix: \`${pin}\`. "Forge gets no fixes"`, napper: "agent nova", at });
+    assert.match(ok.message, /2-3 saved \(1 quote kept, 1 pin kept, 0 inferred\)/);
+  });
+
+  it("refuses a nap that turns a guess into a fact, and accepts it with the tag kept", async () => {
+    const memory = await filled(tiny, [
+      { text: "Laze is a Kylon clone", tag: "verified" },
+      { text: "rush is third-party (no LICENSE)", tag: "inferred" },
+    ]);
+    for (let i = 0; i < 20; i += 1) await memory.note({ text: `filler ${i}`, tag: "observed", author: agent, source: dm, at });
+    const error = await refusal(memory.nap({ block: "0-1", text: "Laze is a Kylon clone; rush is third-party.", napper: "a", at }));
+    assert.match(error.message, /turns an \[inferred\] entry into a plain fact/);
+    const ok = await memory.nap({ block: "0-1", text: "Laze is a Kylon clone; [inferred] rush looks third-party.", napper: "a", at });
+    assert.match(ok.message, /0-1 saved \(0 quotes kept, 0 pins kept, 1 inferred\)/);
+  });
+
+  it("refuses naps out of order, naming the next block", async () => {
+    const memory = await filled(tiny, Array.from({ length: 24 }, (_, i) => ({ text: `line ${i}`, tag: "observed" as const })));
+    const error = await refusal(memory.nap({ block: "4-5", text: "x", napper: "a", at }));
+    assert.equal(error.code, "memory_block_invalid");
+    assert.match(error.message, /the next is 0-1/);
+  });
+
+  it("refuses a block id that is not a block", () => {
+    assert.throws(() => parseBlock("5-7"), /5-7 is not a block/);
+  });
+
+  it("raises the byte limit by the spans a nap must keep", async () => {
+    const long = "k".repeat(200);
+    const memory = await filled(tiny, [
+      { text: `a \`${long}\``, tag: "verified", pins: [long] },
+      { text: "b", tag: "observed" },
+      ...Array.from({ length: 20 }, (_, i) => ({ text: `f${i}`, tag: "observed" as const })),
+    ]);
+    const prompt = await memory.nap({ napper: "a", at });
+    assert.match(prompt.message, /at most 480 bytes/);
+    const ok = await memory.nap({ block: "0-1", text: `${"x".repeat(250)} \`${long}\``, napper: "a", at });
+    assert.match(ok.message, /saved/);
+  });
+});
+
+describe("corrections, removals and forget", () => {
+  it("appends a correction, drops every node above and naps the corrected text", async () => {
+    const memory = await filled(tiny, [
+      { text: "Laze is a Kylon clone", tag: "verified" },
+      { text: "rush is third-party", tag: "inferred" },
+      ...Array.from({ length: 22 }, (_, i) => ({ text: `f${i}`, tag: "observed" as const })),
+    ]);
+    await memory.nap({ block: "0-1", text: "Laze, Kylon clone; [inferred] rush third-party", napper: "a", at });
+    const out = await memory.correct({
+      id: 1,
+      text: '"rush is open source by our dev Alex"',
+      tag: "said",
+      author: { kind: "person", id: "owen", name: "Owen" },
+      source: { kind: "team" },
+      at,
+    });
+    assert.match(out.message, /correction of #1/);
+    assert.deepEqual(out.dropped, [[0, 2]]);
+    assert.match(out.nextNap ?? "", /rush is open source by our dev Alex/);
+    assert.match(out.nextNap ?? "", /corrected by #24/);
+    const store = memory.store as ArrayStore;
+    assert.equal(store.log[1]?.text, "rush is third-party");
+    const error = await refusal(memory.nap({ block: "0-1", text: "Laze, Kylon clone; rush is by Alex", napper: "a", at }));
+    assert.match(error.message, /quote missing/);
+  });
+
+  it("refuses to correct an entry that does not exist", async () => {
+    const error = await refusal(book().correct({ id: 9999, text: "x", tag: "verified", author: agent, source: dm, at }));
+    assert.equal(error.code, "memory_entry_not_found");
+  });
+
+  it("removal blanks the text and appends a removal entry", async () => {
+    const memory = await filled(tiny, [{ text: "secret plan", tag: "verified" }]);
+    await memory.remove({ id: 0, author: { kind: "person", id: "owen", name: "Owen" }, at });
+    const store = memory.store as ArrayStore;
+    assert.equal(store.log[0]?.text, "");
+    assert.equal(store.log[1]?.removes, 0);
+    const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at) });
+    assert.doesNotMatch(wake.text, /secret plan/);
+  });
+
+  it("forget drops a summary and everything above it, and keeps the log", async () => {
+    const memory = await filled(tiny, Array.from({ length: 24 }, (_, i) => ({ text: `line ${i}`, tag: "observed" as const })));
+    await memory.nap({ block: "0-1", text: "lines 0 and 1", napper: "a", at });
+    const out = await memory.forget({ block: "0-1" });
+    assert.match(out.message, /Forgot 1 summary/);
+    assert.equal((memory.store as ArrayStore).log.length, 24);
+    assert.equal((await refusal(memory.forget({ block: "0-1" }))).code, "memory_block_invalid");
+  });
+});
+
+describe("wake, visibility, recall and zoom", () => {
+  it("explains the format and points to search for team facts", async () => {
+    const memory = await filled(DEFAULT_LIMITS, [{ text: '"no own sounds"', tag: "said" }]);
+    const wake = await memory.wake({ title: "Owen (person)", visible: () => true, view: "DM", now: new Date(at) });
+    assert.match(wake.text, /^# Memory: Owen \(person\)/);
+    assert.match(wake.text, /\[inferred\] a guess, check before acting/);
+    assert.match(wake.text, /Team facts are not kept here/);
+    assert.match(wake.text, /#0 \[said\] \[you\] "no own sounds"/);
+  });
+
+  it("shows a line only where its source is visible", async () => {
+    const memory = await filled(DEFAULT_LIMITS, [
+      { text: '"my wife is due in March"', tag: "said", source: dm },
+      { text: "deal size is 40k", tag: "verified", source: deals },
+      { text: "standup at 10", tag: "verified", source: ops },
+    ]);
+    const inOps = (source: Source) => source.kind === "conversation" && source.id === "C_ops";
+    const wake = await memory.wake({ title: "Chief", visible: inOps, view: "#ops", now: new Date(at) });
+    assert.doesNotMatch(wake.text, /wife|40k/);
+    assert.match(wake.text, /standup at 10/);
+    assert.equal(await memory.recall({ query: "deal", visible: inOps }), "No match.");
+  });
+
+  it("opens a summary with a hidden half into its visible half", async () => {
+    const memory = await filled(tiny, [
+      { text: "deal size is 40k", tag: "verified", source: deals },
+      { text: "standup at 10", tag: "verified", source: ops },
+      ...Array.from({ length: 22 }, (_, i) => ({ text: `f${i}`, tag: "observed" as const, source: ops })),
+    ]);
+    await memory.nap({ block: "0-1", text: "deal 40k; standup at 10", napper: "a", at });
+    const inOps = (source: Source) => source.kind === "conversation" && source.id === "C_ops";
+    const wake = await memory.wake({ title: "Chief", visible: inOps, view: "#ops", now: new Date(at) });
+    assert.doesNotMatch(wake.text, /40k/);
+    assert.match(wake.text, /#1 \[verified\] \[#ops\] standup at 10/);
+  });
+
+  it("renders unnapped nodes as their halves and counts pending naps", async () => {
+    const memory = await filled(tiny, Array.from({ length: 24 }, (_, i) => ({ text: `line ${i}`, tag: "observed" as const })));
+    const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at) });
+    assert.match(wake.text, /#0 \[observed\] \[you\] line 0/);
+    assert.match(wake.text, /naps? pending/);
+  });
+
+  it("puts lines after the session start in the tail", async () => {
+    const memory = await filled(DEFAULT_LIMITS, [{ text: "one", tag: "observed" }]);
+    await memory.note({ text: "two", tag: "verified", author: agent, source: dm, at });
+    const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at), since: 1 });
+    assert.equal(wake.tail, "## New since this session started\n#1 [verified] [you] two");
+  });
+
+  it("lists at most three unconfirmed guesses older than a week", async () => {
+    const memory = book();
+    const old = "2026-10-01T00:00:00.000Z";
+    for (let i = 0; i < 5; i += 1) await memory.note({ text: `guess ${i}`, tag: "inferred", author: agent, source: dm, at: old });
+    const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at) });
+    const section = wake.text.split("## Unconfirmed")[1] ?? "";
+    assert.equal(section.match(/guess/g)?.length, 3);
+  });
+
+  it("recall ignores case and one typo, newest first", async () => {
+    const memory = await filled(DEFAULT_LIMITS, [
+      { text: "OpenClaw gateway wedges at heap cap", tag: "verified" },
+      { text: "OpenClaw cron at 04:00", tag: "verified" },
+    ]);
+    const hits = await memory.recall({ query: "openclaw gatway", visible: () => true });
+    assert.match(hits, /#0 .*wedges/);
+    assert.match(hits, /1 match\./);
+    const both = await memory.recall({ query: "OPENCLAW", visible: () => true });
+    assert.ok(both.indexOf("#1") < both.indexOf("#0"));
+  });
+
+  it("zoom prints the node, its napper and its halves", async () => {
+    const memory = await filled(tiny, Array.from({ length: 24 }, (_, i) => ({ text: `line ${i}`, tag: "observed" as const })));
+    await memory.nap({ block: "0-1", text: "lines 0 and 1", napper: "agent nova", at });
+    const out = await memory.zoom({ block: "0-1", visible: () => true });
+    assert.match(out, /# #0-1 \[observed\] \[you\] lines 0 and 1/);
+    assert.match(out, /napped by: agent nova/);
+    assert.match(out, /#1 \[observed\] \[you\] line 1/);
+  });
+});
+
+describe("markdown and capture", () => {
+  it("round-trips the log through markdown", async () => {
+    const memory = await filled(DEFAULT_LIMITS, [
+      { text: "Fix: `a --b`", tag: "verified", pins: ["a --b"], source: ops },
+      { text: '"xy"', tag: "said" },
+    ]);
+    const log = (memory.store as ArrayStore).log;
+    const markdown = logToMarkdown(log);
+    assert.match(markdown, /^## #0 · 2026-10-27 09:00Z · agent Chief · \[verified\] \[#ops\]/);
+    assert.deepEqual(logFromMarkdown(markdown), log);
+  });
+
+  it("finds rule-like sentences in a person's message", () => {
+    assert.deepEqual(ruleCandidates("Thanks! From now on, never post in #general without asking. Cool."), [
+      "From now on, never post in #general without asking.",
+    ]);
+    assert.deepEqual(ruleCandidates("Looks good to me."), []);
+  });
+
+  it("proposes only compaction rules memory does not hold", async () => {
+    const memory = await filled(DEFAULT_LIMITS, [{ text: "always run the gates before pushing", tag: "verified" }]);
+    const missing = rulesMissing({
+      rules: ["Always run gates before pushing", "Never print secrets"],
+      entries: (memory.store as ArrayStore).log,
+    });
+    assert.deepEqual(missing, ["Never print secrets"]);
+  });
+});
