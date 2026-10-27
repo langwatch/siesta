@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/brand/siesta-icon.png" width="180" alt="siesta's icon: a plush sloth fast asleep in a red and cream striped hammock with a yellow SIESTA tag">
+  <img src="docs/brand/siesta-icon.png" width="180" alt="siesta's icon: a plush sloth fast asleep in a woven hammock between two wooden posts, a zz above and a yellow SIESTA tag on the hammock">
 </p>
 
 <h1 align="center">siesta</h1>
