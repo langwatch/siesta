@@ -17,8 +17,7 @@
     "siesta": "./dist/cli.js"
   },
   "files": [
-    "dist",
-    "docs/brand/siesta-icon.svg"
+    "dist"
   ],
   "engines": {
     "node": ">=22.18"
