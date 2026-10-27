@@ -6,18 +6,18 @@ import { FileStore } from "./file-store.ts";
 import { readOptMem } from "./optmem-files.ts";
 import { DEFAULT_LIMITS, MemoryError, PROVENANCES, type Provenance, type Source } from "./types.ts";
 
-const USAGE = `laze-memory: an append-only memory with checked naps (the engine of Laze memory).
+const USAGE = `siesta: an append-only memory for agents, with naps the tool checks.
 
-  laze-memory init                         create the memory in $LAZE_MEMORY_DIR
-  laze-memory wake                         print the wake
-  laze-memory note --<provenance> "<line>" [--pin '<span>'] [--source you|team|conv:<id>[:<label>]]
-  laze-memory nap [<a-b> "<line>"]         print the next nap, or save one
-  laze-memory zoom <a-b>                   open a summary into its halves
-  laze-memory recall <words>               search every entry
-  laze-memory correct <N> --<provenance> "<line>"
-  laze-memory remove <N>                   blank an entry and drop the summaries above it
-  laze-memory forget <a-b>                 drop a summary and everything above it
-  laze-memory import-optmem <memory dir>   load an OptMem memory (LOG.txt, TREE/) into an empty one, ids kept; reads only
+  siesta init                         create the memory in $SIESTA_DIR (default ~/.siesta)
+  siesta wake                         print the wake
+  siesta note --<provenance> "<line>" [--pin '<span>'] [--source you|team|conv:<id>[:<label>]]
+  siesta nap [<a-b> "<line>"]         print the next nap, or save one
+  siesta zoom <a-b>                   open a summary into its halves
+  siesta recall <words>               search every entry
+  siesta correct <N> --<provenance> "<line>"
+  siesta remove <N>                   blank an entry and drop the summaries above it
+  siesta forget <a-b>                 drop a summary and everything above it
+  siesta import-optmem <memory dir>   load an OptMem memory (LOG.txt, TREE/) into an empty one, ids kept; reads only
 
 Provenance is one of ${PROVENANCES.map((tag) => `--${tag}`).join(" ")}.`;
 
@@ -46,7 +46,7 @@ async function main(argv: string[]): Promise<number> {
     process.stdout.write(`${USAGE}\n`);
     return 0;
   }
-  const dir = process.env.LAZE_MEMORY_DIR ?? `${process.env.HOME}/.laze-memory`;
+  const dir = process.env.SIESTA_DIR ?? `${process.env.HOME}/.siesta`;
   const limits = { ...DEFAULT_LIMITS, ...(values.tokens ? { wakeTokens: Number(values.tokens) } : {}) };
   const tags = PROVENANCES.filter((tag) => (values as Record<string, unknown>)[tag] === true);
   if (tags.length > 1) throw new MemoryError("memory_entry_invalid", "Give one provenance, not several.");
@@ -63,7 +63,7 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   const store = new FileStore({ dir });
-  const book = new MemoryBook({ store, limits, command: "laze-memory" });
+  const book = new MemoryBook({ store, limits, command: "siesta" });
   switch (command) {
     case "wake": {
       const wake = await book.wake({ title: "this machine", visible: all, view: "local", now: new Date() });

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16244a"/>
+      <stop offset="1" stop-color="#070a16"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.55" r="0.5">
+      <stop offset="0" stop-color="#ffb347" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffb347" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="1" stop-color="#d9822b"/>
+    </linearGradient>
+    <linearGradient id="fur" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b08560"/>
+      <stop offset="1" stop-color="#7a5536"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#glow)"/>
+  <mask id="moon"><rect width="1024" height="1024" fill="#fff"/><circle cx="776" cy="210" r="74" fill="#000"/></mask>
+  <circle cx="742" cy="236" r="78" fill="#f4e9c8" mask="url(#moon)"/>
+  <g fill="#f4e9c8" opacity="0.8">
+    <circle cx="240" cy="210" r="7"/><circle cx="330" cy="150" r="5"/><circle cx="600" cy="140" r="6"/><circle cx="860" cy="420" r="5"/>
+  </g>
+  <g stroke="#3b2a1c" stroke-width="34" stroke-linecap="round">
+    <line x1="170" y1="420" x2="170" y2="860"/>
+    <line x1="854" y1="420" x2="854" y2="860"/>
+  </g>
+  <g stroke="#e8d2a8" stroke-width="8" fill="none" stroke-linecap="round">
+    <path d="M170 440 L262 560"/><path d="M170 440 L250 600"/>
+    <path d="M854 440 L762 560"/><path d="M854 440 L774 600"/>
+  </g>
+  <ellipse cx="500" cy="545" rx="92" ry="80" fill="url(#fur)"/>
+  <ellipse cx="500" cy="560" rx="62" ry="50" fill="#e9d3b4"/>
+  <path d="M452 548 q16 14 32 0" stroke="#3b2a1c" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <path d="M516 548 q16 14 32 0" stroke="#3b2a1c" stroke-width="9" fill="none" stroke-linecap="round"/>
+  <ellipse cx="500" cy="586" rx="10" ry="6" fill="#3b2a1c"/>
+  <path d="M240 560 Q512 820 784 560 L774 600 Q512 860 250 600 Z" fill="url(#cloth)"/>
+  <path d="M244 572 Q512 770 780 572" stroke="#fff3d6" stroke-width="10" fill="none" opacity="0.7"/>
+  <path d="M572 600 q50 4 84 -26" stroke="#7a5536" stroke-width="30" fill="none" stroke-linecap="round"/>
+  <g font-family="Georgia, 'Times New Roman', serif" font-weight="700" fill="#f4e9c8">
+    <text x="590" y="440" font-size="96" transform="rotate(-12 590 440)">z</text>
+    <text x="660" y="360" font-size="72" opacity="0.8" transform="rotate(-12 660 360)">z</text>
+  </g>
+</svg>

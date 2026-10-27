@@ -1,8 +1,8 @@
 {
-  "name": "@langwatch/laze-memory",
+  "name": "siesta",
   "version": "0.1.0",
   "private": true,
-  "description": "The engine behind Laze agent memory: append-only log, checked naps, wake renderer, recall, zoom and CLI. Based on OptMem.",
+  "description": "An append-only memory for AI agents, with naps the tool checks. Based on OptMem; the engine behind Laze memory.",
   "license": "UNLICENSED",
   "type": "module",
   "main": "./dist/index.js",
@@ -14,10 +14,11 @@
     }
   },
   "bin": {
-    "laze-memory": "./dist/cli.js"
+    "siesta": "./dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "docs/brand/siesta-icon.svg"
   ],
   "engines": {
     "node": ">=22.18"

@@ -84,7 +84,7 @@ export function header({ title, command, view, at, pending }: {
 }): string[] {
   return [
     `# Memory: ${title}`,
-    `<!-- laze-memory v1 · rendered ${at} · view: ${view} -->`,
+    `<!-- siesta v1 · rendered ${at} · view: ${view} -->`,
     "",
     "## How to read this",
     `- Oldest first. #a-b is a summary of entries a..b; #N is one entry. Open a summary with \`${command} zoom a-b\`; search all of it with \`${command} recall <words>\`.`,

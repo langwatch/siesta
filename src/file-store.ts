@@ -30,7 +30,7 @@ export class FileStore implements MemoryStore {
   readonly dir: string;
   constructor({ dir }: { dir: string }) {
     if (!existsSync(join(dir, "LOG.md"))) {
-      throw new MemoryError("memory_not_found", `No memory at ${dir}. Create one with: laze-memory init ${dir}`);
+      throw new MemoryError("memory_not_found", `No memory at ${dir}. Create one with: SIESTA_DIR=${dir} siesta init`);
     }
     this.dir = dir;
   }
