@@ -30,9 +30,6 @@ export function parseOptMemLog(buffer: Uint8Array): OptMemLine[] {
   return out;
 }
 
-/** Lines about LangWatch (its prod, customers, repo, ops) or the person's own life stay in their DMs. */
-const LANGWATCH = /langwatch|\blw[#\s-]|\blw\b|lw-prod|lwql|clickhouse|nexus|customer\.io|posthog|metabase|breach|backbase|langevals|aigateway|scenario#|saas#|\bplg\b|newsletter|granola|gmail|nova\b|tv[- ]agent|stremio|\btv\b|wife|avatar|heygen/i;
-const LAZE = /\blaze\b/i;
 /** "Rogerio 10-25:", "(Rogerio 10-21)", "Rogerio: ...", "Rogerio asked/decided/wants/said ...". */
 const PERSON_DECIDED =
   /\(?\bRog[eé]rio(?: \d{2}-\d{2})?\)?:|\(Rog[eé]rio[ ,)]|\bRog[eé]rio \d{2}-\d{2}\b|\bRog[eé]rio (?:said|says|asked|asks|wants|decided|approved|rule|agreed|prefers)\b/;
@@ -43,8 +40,12 @@ export function provenanceOf(text: string): Provenance {
   return quotesOf(text).length > 0 ? "said" : "decided";
 }
 
-export function sourceOf(text: string): Source {
-  return LAZE.test(text) && !LANGWATCH.test(text) ? { kind: "team" } : { kind: "you" };
+/**
+ * Every imported line is private to the person: an OptMem line has no source conversation to
+ * justify wider visibility. The person widens single lines later.
+ */
+export function sourceOf(_text: string): Source {
+  return { kind: "you" };
 }
 
 /** OptMem lines as Laze entries, ids kept; "Correction to #N" becomes a correction of N. */

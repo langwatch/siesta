@@ -34,20 +34,20 @@ describe("OptMem import", () => {
     "#5 2026-10-18 Laze gate runs under lazegate.slice.",
   ];
 
-  it("keeps ids and dates, reads provenance and corrections, and keeps LangWatch lines in DMs", () => {
+  it("keeps ids and dates, reads provenance and corrections, and keeps every line private", () => {
     const { entries } = readOptMem({ dir: optmemDir(lines), at: "2026-10-27T00:00:00Z" });
     assert.deepEqual(entries.map((entry) => entry.id), [0, 1, 2, 3, 4, 5]);
     assert.equal(entries[1]?.at, "2026-10-14T00:00:00Z");
     assert.deepEqual(entries.map((entry) => entry.tag), ["observed", "said", "decided", "verified", "observed", "observed"]);
     assert.equal(entries[3]?.corrects, 0);
-    assert.deepEqual(entries.map((entry) => entry.source.kind), ["you", "team", "team", "you", "you", "team"]);
+    assert.deepEqual(entries.map((entry) => entry.source.kind), ["you", "you", "you", "you", "you", "you"]);
   });
 
   it("imports summaries with the sources and quotes of their entries", () => {
     const { nodes } = readOptMem({ dir: optmemDir(lines, { 2: ["granola and schedules", "gherkin; correction"] }), at: "x" });
     assert.equal(nodes.length, 2);
     assert.deepEqual(nodes[0]?.quotes, ["event-sourced, never cron"]);
-    assert.deepEqual(nodes[0]?.sources.map((source) => source.kind), ["you", "team"]);
+    assert.deepEqual(nodes[0]?.sources.map((source) => source.kind), ["you"]);
   });
 
   it("refuses a malformed record, naming it, before anything is written", () => {

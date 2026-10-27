@@ -33,7 +33,7 @@ needs node 22.18 or newer. the memory lives in `~/.siesta`, or wherever `SIESTA_
 | `siesta correct 569 --said '"<their words>"'` | fix an entry; every summary above it is redone |
 | `siesta forget 16-31` | drop a bad summary; the next nap rebuilds it |
 | `siesta remove 874` | blank an entry for good |
-| `siesta import-optmem ~/.optmem/memory` | bring an optmem memory over, ids kept; it only reads |
+| `siesta import-optmem ~/.optmem/memory` | bring an optmem memory over, ids kept, every line `[you]`; it only reads |
 
 every entry carries one of five tags, and the wake explains them to the agent reading it:
 
