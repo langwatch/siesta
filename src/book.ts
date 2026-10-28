@@ -61,7 +61,7 @@ export class MemoryBook {
   /** The prompt of the next nap, or undefined when nothing is pending. */
   async nextNap(): Promise<string | undefined> {
     const { entries, nodes } = await this.load();
-    const pending = pendingNaps({ total: entries.length, nodes, limits: this.limits });
+    const pending = pendingNaps({ entries, nodes, limits: this.limits });
     const block = pending[0];
     if (!block) return undefined;
     return napPrompt({ block, entries, nodes, limits: this.limits, command: this.command, left: pending.length - 1 });
@@ -134,7 +134,7 @@ export class MemoryBook {
 
   async nap({ block: name, text, napper, at }: { block?: string | undefined; text?: string | undefined; napper: string; at: string }): Promise<Outcome> {
     const { entries, nodes } = await this.load();
-    const pending = pendingNaps({ total: entries.length, nodes, limits: this.limits });
+    const pending = pendingNaps({ entries, nodes, limits: this.limits });
     if (name === undefined || text === undefined) {
       const next = await this.nextNap();
       return { message: next ?? "Nothing left to compress." };

@@ -3,14 +3,17 @@ import { describe, it } from "node:test";
 
 import {
   ArrayStore,
+  checkNap,
   DEFAULT_LIMITS,
   type Entry,
   MemoryBook,
   MemoryError,
+  napPrompt,
   type Source,
   logFromMarkdown,
   logToMarkdown,
   parseBlock,
+  pendingNaps,
   ruleCandidates,
   rulesMissing,
 } from "../src/index.ts";
@@ -249,6 +252,47 @@ describe("wake, visibility, recall and zoom", () => {
     const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at) });
     assert.match(wake.text, /#0 \[observed\] \[you\] line 0/);
     assert.match(wake.text, /naps? pending/);
+  });
+
+  it("asks no nap for a block that shows one line or none, and naps around it", async () => {
+    const entries: Entry[] = Array.from({ length: 24 }, (_, id) => ({
+      id,
+      at,
+      author: agent,
+      tag: "observed" as const,
+      source: dm,
+      text: id < 8 && id !== 5 ? "" : `line ${id}`,
+      pins: [],
+      ...(id < 8 && id !== 5 ? { blanked: true } : {}),
+    }));
+    const limits = { ...tiny, rawMax: 4 };
+    const memory = book(limits, entries);
+    const pending = pendingNaps({ entries, nodes: [], limits });
+    assert.deepEqual(pending.filter(([lo]) => lo < 8), []);
+    assert.ok(pending.length > 0);
+    const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at) });
+    assert.match(wake.text, /#5 \[observed\] \[you\] line 5/);
+    assert.doesNotMatch(wake.text, /#0 /);
+  });
+
+  it("naps a block whose half shows one line from that line", () => {
+    const entries: Entry[] = Array.from({ length: 8 }, (_, id) => ({
+      id,
+      at,
+      author: agent,
+      tag: "observed" as const,
+      source: dm,
+      text: id < 4 && id !== 1 ? "" : `line ${id}`,
+      pins: [],
+      ...(id < 4 && id !== 1 ? { blanked: true } : {}),
+    }));
+    const limits = { ...tiny, rawMax: 4 };
+    const half = checkNap({ block: [4, 8], text: "lines 4 to 7", entries, nodes: [], limits, napper: "a", at });
+    const prompt = napPrompt({ block: [0, 8], entries, nodes: [half], limits, command: "siesta" });
+    assert.match(prompt, /#1 \S+ \[observed\] \[you\] line 1/);
+    assert.doesNotMatch(prompt, /#0 /);
+    const node = checkNap({ block: [0, 8], text: "line 1; lines 4 to 7", entries, nodes: [half], limits, napper: "a", at });
+    assert.deepEqual(node.tags, ["observed"]);
   });
 
   it("puts lines after the session start in the tail", async () => {

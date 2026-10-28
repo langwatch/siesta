@@ -136,7 +136,7 @@ export function renderWake(input: WakeInput): Wake {
     )
     .slice(0, UNCONFIRMED_MAX)
     .map(entryLine);
-  const pending = pendingNaps({ total, nodes, limits }).length;
+  const pending = pendingNaps({ entries, nodes, limits }).length;
   const tail = fresh.length > 0 ? ["## New since this session started", ...fresh].join("\n") : "";
   const text = [
     ...header({ title: input.title, command: input.command, view: input.view, at: input.now.toISOString(), pending }),

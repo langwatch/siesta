@@ -30,18 +30,25 @@ export const nodeMap = (nodes: readonly SummaryNode[]) =>
 
 /** The summaries the wake needs that are not napped yet, in the order they must be napped. */
 export function pendingNaps({
-  total,
+  entries,
   nodes,
   limits,
 }: {
-  total: number;
+  entries: readonly Entry[];
   nodes: readonly SummaryNode[];
   limits: Limits;
 }): Block[] {
   const have = nodeMap(nodes);
-  const blocks = cover({ total, lines: linesFor(limits.wakeTokens) });
-  return neededBlocks({ blocks, rawMax: limits.rawMax }).filter((block) => !have.has(keyOf(block)));
+  const views = viewsOf({ entries });
+  const blocks = cover({ total: entries.length, lines: linesFor(limits.wakeTokens) });
+  return neededBlocks({ blocks, rawMax: limits.rawMax }).filter(
+    (block) => !have.has(keyOf(block)) && liveIn({ block, views }) > 1,
+  );
 }
+
+/** Entries a block still shows: a block with one or none renders as is and needs no nap. */
+const liveIn = ({ block: [lo, hi], views }: { block: Block; views: readonly EntryView[] }): number =>
+  views.slice(lo, hi).filter((view) => !view.removed && !view.applied).length;
 
 type Inputs = {
   lines: string[];
@@ -75,19 +82,28 @@ function inputsOf({
 }): Inputs {
   const [lo, hi] = block;
   const out: Inputs = { lines: [], tags: [], sources: [], pins: [], quotes: [], inferredFrom: [] };
-  if (hi - lo <= limits.rawMax) {
-    for (const view of views.slice(lo, hi)) {
+  const raw = (from: number, to: number, liveOnly = false) => {
+    for (const view of views.slice(from, to)) {
+      const dead = view.removed || view.applied;
+      if (dead && liveOnly) continue;
       out.lines.push(viewLine(view));
-      if (view.removed || view.applied) continue;
+      if (dead) continue;
       out.tags.push(view.tag);
       out.sources.push(...view.sources);
       out.pins.push(...view.pins);
       if (view.tag === "said" || view.tag === "decided") out.quotes.push(...quotesOf(view.text));
       if (view.tag === "inferred") out.inferredFrom.push(`#${view.entry.id} [inferred] "${view.text}"`);
     }
+  };
+  if (hi - lo <= limits.rawMax) {
+    raw(lo, hi);
   } else {
     for (const half of halvesOf(block)) {
       const node = nodes.get(keyOf(half));
+      if (!node && liveIn({ block: half, views }) <= 1) {
+        raw(half[0], half[1], true);
+        continue;
+      }
       if (!node) {
         throw new MemoryError("memory_nap_refused", `${blockName(half)} is not napped yet: nap it first.`);
       }
