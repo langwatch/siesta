@@ -1,5 +1,5 @@
 /** How sure a line is, and where it came from. Exactly one per entry. */
-export const PROVENANCES = ["said", "decided", "verified", "inferred", "observed"] as const;
+export const PROVENANCES = ["said", "decided", "verified", "inferred", "observed", "unknown"] as const;
 export type Provenance = (typeof PROVENANCES)[number];
 
 export const PROVENANCE_MEANING: Readonly<Record<Provenance, string>> = {
@@ -8,6 +8,7 @@ export const PROVENANCE_MEANING: Readonly<Record<Provenance, string>> = {
   verified: "an agent checked it",
   inferred: "a guess, check before acting",
   observed: "a system event",
+  unknown: "imported with no record of who said it, check before acting",
 };
 
 /**

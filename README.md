@@ -33,9 +33,9 @@ needs node 22.18 or newer. the memory lives in `~/.siesta`, or wherever `SIESTA_
 | `siesta correct 569 --said '"<their words>"'` | fix an entry; every summary above it is redone |
 | `siesta forget 16-31` | drop a bad summary; the next nap rebuilds it |
 | `siesta remove 874` | blank an entry for good |
-| `siesta import-optmem ~/.optmem/memory` | bring an optmem memory over, ids kept, every line `[you]`; it only reads |
+| `siesta import-optmem ~/.optmem/memory` | bring an optmem memory over, ids kept, every line `[you]`, `[decided]` where the line names the person and `[unknown]` otherwise; it only reads |
 
-every entry carries one of five tags, and the wake explains them to the agent reading it:
+every entry carries one of six tags, and the wake explains them to the agent reading it:
 
 | tag | means |
 | --- | --- |
@@ -44,6 +44,7 @@ every entry carries one of five tags, and the wake explains them to the agent re
 | `[verified]` | an agent checked it |
 | `[inferred]` | a guess, check before acting |
 | `[observed]` | a system event |
+| `[unknown]` | imported with no record of who said it (an optmem line that does not name the person); check before acting |
 
 and where it was learned: `[you]` for a dm with the person, `[team]`, or `[#channel]`. a line only shows where everyone in the conversation could already see where it came from. the host says who can see what, live, so a channel locked down later takes its lines with it.
 

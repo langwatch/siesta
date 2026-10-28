@@ -38,7 +38,7 @@ describe("OptMem import", () => {
     const { entries } = readOptMem({ dir: optmemDir(lines), at: "2026-10-27T00:00:00Z" });
     assert.deepEqual(entries.map((entry) => entry.id), [0, 1, 2, 3, 4, 5]);
     assert.equal(entries[1]?.at, "2026-10-14T00:00:00Z");
-    assert.deepEqual(entries.map((entry) => entry.tag), ["observed", "said", "decided", "verified", "observed", "observed"]);
+    assert.deepEqual(entries.map((entry) => entry.tag), ["unknown", "decided", "decided", "unknown", "unknown", "unknown"]);
     assert.equal(entries[3]?.corrects, 0);
     assert.deepEqual(entries.map((entry) => entry.source.kind), ["you", "you", "you", "you", "you", "you"]);
   });

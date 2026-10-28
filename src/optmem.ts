@@ -34,10 +34,9 @@ export function parseOptMemLog(buffer: Uint8Array): OptMemLine[] {
 const PERSON_DECIDED =
   /\(?\bRog[eé]rio(?: \d{2}-\d{2})?\)?:|\(Rog[eé]rio[ ,)]|\bRog[eé]rio \d{2}-\d{2}\b|\bRog[eé]rio (?:said|says|asked|asks|wants|decided|approved|rule|agreed|prefers)\b/;
 
+/** A line that names the person as its author is [decided]; OptMem kept no other provenance, so the rest is [unknown]. */
 export function provenanceOf(text: string): Provenance {
-  if (/^Correction to #\d+/i.test(text)) return PERSON_DECIDED.test(text) ? "decided" : "verified";
-  if (!PERSON_DECIDED.test(text)) return "observed";
-  return quotesOf(text).length > 0 ? "said" : "decided";
+  return PERSON_DECIDED.test(text) ? "decided" : "unknown";
 }
 
 /**
