@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 456" width="760" height="456" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Where an agent's facts came from after compaction</title>
+<desc id="d">Compaction summary only 54%, Summary and memory both 15%, Memory only 14%, Repo files 9%, Lost, re-derived 8%. Memory only by window: 1-24 13%, 25-32 10%, 33-40 13%, 41-47 23%.</desc>
+<rect x="0.5" y="0.5" width="759" height="455" rx="14" fill="#fcfcfb" stroke="#e4e3df"/>
+<text x="32" y="44" font-size="20" font-weight="600" fill="#0b0b0b">Where an agent's facts came from after its context was compacted</text>
+<text x="32" y="68" font-size="13" fill="#52514e">467 facts the agent acted on, traced to their source. Share of facts.</text>
+<rect x="32.0" y="92" width="373.8" height="44" rx="4" fill="#2a78d6"/>
+<text x="218.9" y="119" font-size="14" font-weight="600" text-anchor="middle" fill="#ffffff">54%</text>
+<rect x="407.8" y="92" width="102.4" height="44" rx="4" fill="#9cc3ef"/>
+<text x="459.0" y="119" font-size="14" font-weight="600" text-anchor="middle" fill="#0b0b0b">15%</text>
+<rect x="512.2" y="92" width="95.4" height="44" rx="4" fill="#eb6834"/>
+<text x="560.0" y="119" font-size="14" font-weight="600" text-anchor="middle" fill="#ffffff">14%</text>
+<rect x="609.7" y="92" width="60.6" height="44" rx="4" fill="#1baf7a"/>
+<text x="640.0" y="119" font-size="14" font-weight="600" text-anchor="middle" fill="#ffffff">9%</text>
+<rect x="672.3" y="92" width="53.7" height="44" rx="4" fill="#b5b3ab"/>
+<text x="699.2" y="119" font-size="14" font-weight="600" text-anchor="middle" fill="#0b0b0b">8%</text>
+<path d="M407.84000000000003 146 v8 H607.6800000000001 v-8" fill="none" stroke="#eb6834" stroke-width="2"/>
+<text x="507.76000000000005" y="172" font-size="13" font-weight="600" text-anchor="middle" fill="#0b0b0b">memory had 29%</text>
+<rect x="32" y="195" width="14" height="14" rx="3" fill="#2a78d6"/>
+<text x="54" y="207" font-size="13" fill="#0b0b0b">Compaction summary only</text>
+<rect x="32" y="219" width="14" height="14" rx="3" fill="#9cc3ef"/>
+<text x="54" y="231" font-size="13" fill="#0b0b0b">Summary and memory both</text>
+<rect x="32" y="243" width="14" height="14" rx="3" fill="#eb6834"/>
+<text x="54" y="255" font-size="13" fill="#0b0b0b">Memory only</text>
+<rect x="392" y="195" width="14" height="14" rx="3" fill="#1baf7a"/>
+<text x="414" y="207" font-size="13" fill="#0b0b0b">Repo files</text>
+<rect x="392" y="219" width="14" height="14" rx="3" fill="#b5b3ab"/>
+<text x="414" y="231" font-size="13" fill="#0b0b0b">Lost, re-derived</text>
+<line x1="32" y1="286" x2="728" y2="286" stroke="#e4e3df"/>
+<text x="32" y="310" font-size="14" font-weight="600" fill="#0b0b0b">Memory only, by compaction window</text>
+<text x="32" y="330" font-size="12" fill="#52514e">Compactions 1-24, 25-32, 33-40 and 41-47. Highest in the last one.</text>
+<rect x="400" y="379" width="56" height="39" rx="4" fill="#eb6834"/>
+<text x="428" y="373" font-size="13" font-weight="600" text-anchor="middle" fill="#0b0b0b">13%</text>
+<text x="428" y="434" font-size="12" text-anchor="middle" fill="#52514e">1-24</text>
+<rect x="484" y="388" width="56" height="30" rx="4" fill="#eb6834"/>
+<text x="512" y="382" font-size="13" font-weight="600" text-anchor="middle" fill="#0b0b0b">10%</text>
+<text x="512" y="434" font-size="12" text-anchor="middle" fill="#52514e">25-32</text>
+<rect x="568" y="379" width="56" height="39" rx="4" fill="#eb6834"/>
+<text x="596" y="373" font-size="13" font-weight="600" text-anchor="middle" fill="#0b0b0b">13%</text>
+<text x="596" y="434" font-size="12" text-anchor="middle" fill="#52514e">33-40</text>
+<rect x="652" y="349" width="56" height="69" rx="4" fill="#eb6834"/>
+<text x="680" y="343" font-size="13" font-weight="600" text-anchor="middle" fill="#0b0b0b">23%</text>
+<text x="680" y="434" font-size="12" text-anchor="middle" fill="#52514e">41-47</text>
+<line x1="392" y1="418" x2="716" y2="418" stroke="#c3c2b7"/>
+</svg>

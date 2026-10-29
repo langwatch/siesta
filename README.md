@@ -11,6 +11,23 @@
 
 between the laze and the rush, it breaks work in two. siesta is the engine behind memory in [laze](https://laze.langwatch.ai), and it works on its own with any agent that can run a command, the same way optmem does.
 
+## why it matters
+
+long agent sessions get compacted: the context is replaced by a summary, and whatever the summary drops is gone. a memory that is in every prompt brings back what the summary dropped. we measured it.
+
+<p align="center">
+  <img src="docs/charts/memory-sources.svg" width="760" alt="stacked bar: of 467 facts an agent acted on after compaction, 54% came from the compaction summary only, 15% from summary and memory both, 14% from memory only, 9% from repo files, 8% were lost and re-derived. memory-only share by compaction window: 13%, 10%, 13%, 23%.">
+</p>
+
+<p align="center"><sub>one long agent session, 47 compactions, 14 to 26 october 2026, 467 facts traced to their source. measured on optmem, the memory siesta grew from, before the siesta changes below. chart source: <code>node docs/charts/memory-sources.mjs</code>.</sub></p>
+
+- **14% of the facts were only in memory.** the compaction summary did not have them, so without memory the agent would have guessed or asked. counting facts both held, memory had 29%.
+- **23% in the last 7 compactions.** the memory-only share was 10-13% early on and 23% in the last window, the highest of the session.
+- **about 14 decisions turned on it.** a server fix recipe, a person's contact ids, product defaults that only lived in memory: each time the summary had nothing and the memory line decided the action.
+- **memory makes mistakes too, and siesta targets them.** of 30 corrections from the person in those 12 days, 4 came from memory itself (3 facts lost in a nap, 1 agent guess stored as fact) and 11 were never noted at all. checked naps, provenance tags and the capture helpers below aim at those; we have not measured the effect yet.
+
+the cost: naps took about 5% of the session's api calls, and 117 of 587 memory calls were retries for lines that were too long.
+
 ## install
 
 ```sh
@@ -75,12 +92,12 @@ siesta is built on [optmem](https://github.com/VictorTaelin/OptMem) by victor ta
 
 what's different, and why. the numbers are from 12 days of optmem on the agents that build laze, audited on 2026-10-26.
 
-- **the wake goes in the prompt every turn.** we first did this by hand, rendering optmem's wake into the system prompt. about 70% of the facts agents used came from summary lines, and 15% rising to 23% only existed in the wake, which settled things about 14 times. so summaries have to be right, and agents shouldn't have to remember to read them.
+- **the wake goes in the prompt every turn.** we first did this by hand, rendering optmem's wake into the system prompt. 14% of the facts agents used after a compaction only existed in the wake (23% in the last week), and it settled things about 14 times. so summaries have to be right, and agents shouldn't have to remember to read them.
 - **provenance tags.** an agent's guess about a licence went in as a fact and a nap carried it along until the owner corrected it.
 - **checked quotes and pins.** a nap dropped `XDG_RUNTIME_DIR=/run/user/0` from a command, which then failed as root.
 - **scope per entry.** one memory serves dms and channels without leaking one into the other.
 - **`correct` redoes the summaries.** in optmem a correction is a new note and the old summary keeps saying the wrong thing until someone runs `forget` and `nap`. one sat next to its correction for three days.
-- **capture helpers.** the owner corrected agents 30 times in 12 days (4.5% of his messages), and 11 of 26 corrections were never noted. `ruleCandidates` spots rule-like sentences in a message and `rulesMissing` spots rules in a compaction summary that memory doesn't have. both only suggest a note; the agent decides.
+- **capture helpers.** the owner corrected agents 30 times in 12 days (4.5% of his messages), and 11 of the 30 were never noted. `ruleCandidates` spots rule-like sentences in a message and `rulesMissing` spots rules in a compaction summary that memory doesn't have. both only suggest a note; the agent decides.
 - **wake never refuses.** optmem won't wake until a pending nap is done, which a system prompt can't wait for. a missing summary shows as its halves, and past 125% of the budget the oldest lines are left out with a line saying so.
 - **recall forgives.** any case, one typo per word. optmem's case-sensitive regex made agents miss things.
 - **markdown log.** one section per entry with a meta comment, so the file reads fine and parses back to the same entries. hosts keep entries wherever they like through `MemoryStore`; laze keeps them in postgres, encrypted per workspace.
