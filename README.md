@@ -38,6 +38,36 @@ siesta init
 
 needs node 22.18 or newer. the memory lives in `~/.siesta`, or wherever `SIESTA_DIR` points.
 
+## set up with claude code
+
+three steps: a script that writes the wake to a file, two hooks that run it, and a block in `CLAUDE.md` that imports the file and tells the agent how to use siesta.
+
+1. copy the script:
+
+   ```sh
+   cp docs/claude-code/refresh-wake.sh ~/.siesta/refresh-wake.sh
+   ~/.siesta/refresh-wake.sh   # writes ~/.siesta/WAKE.md
+   ```
+
+2. add the hooks to `~/.claude/settings.json` (merge with hooks you already have):
+
+   ```json
+   {
+     "hooks": {
+       "SessionStart": [
+         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh" }] }
+       ],
+       "PostToolUse": [
+         { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh post-tool" }] }
+       ]
+     }
+   }
+   ```
+
+3. paste [docs/claude-code/CLAUDE.md](docs/claude-code/CLAUDE.md) into `~/.claude/CLAUDE.md`. its `@~/.siesta/WAKE.md` line imports the memory into every session and subagent, and the rest tells the agent when to note, nap, correct and recall. turn off the harness's own memory feature so the two don't compete.
+
+start a new session: the memory block shows up at the top, and the first `siesta note` rewrites it.
+
 ## use
 
 | | |
