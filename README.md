@@ -38,35 +38,37 @@ siesta init
 
 needs node 22.18 or newer. the memory lives in `~/.siesta`, or wherever `SIESTA_DIR` points.
 
+a wrapper that keeps more than one memory (one per project, say) sets `SIESTA_COMMAND` to the command agents should run, so the wake and nap prompts say `my-wrapper nap` and not `siesta nap`, and `SIESTA_TITLE` to name the memory in the wake's heading.
+
 ## set up with claude code
 
-three steps: a script that writes the wake to a file, two hooks that run it, and a block in `CLAUDE.md` that imports the file and tells the agent how to use siesta.
+one command, from a checkout, on macOS or Linux:
 
-1. copy the script:
+```sh
+npm install && npm run build && npm pack
+sh docs/claude-code/install.sh siesta-*.tgz
+```
 
-   ```sh
-   cp docs/claude-code/refresh-wake.sh ~/.siesta/refresh-wake.sh
-   ~/.siesta/refresh-wake.sh   # writes ~/.siesta/WAKE.md
-   ```
+it gives every claude code session on the machine two memories:
 
-2. add the hooks to `~/.claude/settings.json` (merge with hooks you already have):
+| | about | shows in |
+| --- | --- | --- |
+| `siesta …` | the person: how they work, tools, decisions that hold everywhere | every session, every project |
+| `siesta project …` | the git repo the session runs in (worktrees share it) | sessions in that repo |
 
-   ```json
-   {
-     "hooks": {
-       "SessionStart": [
-         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh" }] }
-       ],
-       "PostToolUse": [
-         { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh post-tool" }] }
-       ]
-     }
-   }
-   ```
+what it does, every step safe to run again:
 
-3. paste [docs/claude-code/CLAUDE.md](docs/claude-code/CLAUDE.md) into `~/.claude/CLAUDE.md`. its `@~/.siesta/WAKE.md` line imports the memory into every session and subagent, and the rest tells the agent when to note, nap, correct and recall. turn off the harness's own memory feature so the two don't compete.
+1. installs the CLI and a `siesta` wrapper in `~/.local/bin` that pins node and picks the memory. a machine without node on PATH passes `NODE=/path/to/node`.
+2. keeps both memories under `~/.claude/siesta` (projects in `projects/<repo path>/`), because a sandboxed agent that may write `~/.claude` may not write `~/.siesta`. `~/.siesta` becomes a link to it.
+3. writes `~/.claude/siesta/refresh-wake.sh`: at session start it rewrites the person's `WAKE.md` and prints the repo's wake, which claude code adds to the context; after a `siesta` write it rewrites `WAKE.md` again.
+4. merges two hooks and `SIESTA_DIR` into `~/.claude/settings.json` (backup in `settings.json.pre-siesta.bak`).
+5. puts a `<siesta>` block in `~/.claude/CLAUDE.md` (backup in `CLAUDE.md.pre-siesta.bak`) that imports the person's wake and tells the agent which layer a fact goes in. run again, it replaces the block.
 
-start a new session: the memory block shows up at the top, and the first `siesta note` rewrites it.
+start a new session: both memory blocks show up at the top. claude code's own memory feature still runs; turn it off if you want only one.
+
+subagents get the person's memory only: the repo's wake comes from the session-start hook, which they don't run.
+
+by hand, with one memory and no project layer: copy [docs/claude-code/refresh-wake.sh](docs/claude-code/refresh-wake.sh) to `~/.siesta/`, add a `SessionStart` hook that runs it and a `PostToolUse` hook on `Bash` that runs it with `post-tool`, and paste [docs/claude-code/CLAUDE.md](docs/claude-code/CLAUDE.md) into `~/.claude/CLAUDE.md`.
 
 ## use
 
