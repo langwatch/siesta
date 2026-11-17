@@ -38,6 +38,8 @@ siesta init
 
 needs node 22.18 or newer. the memory lives in `~/.siesta`, or wherever `SIESTA_DIR` points.
 
+a wrapper that keeps more than one memory (one per project, say) sets `SIESTA_COMMAND` to the command agents should run, so the wake and nap prompts say `my-wrapper nap` and not `siesta nap`, and `SIESTA_TITLE` to name the memory in the wake's heading.
+
 ## set up with claude code
 
 three steps: a script that writes the wake to a file, two hooks that run it, and a block in `CLAUDE.md` that imports the file and tells the agent how to use siesta.

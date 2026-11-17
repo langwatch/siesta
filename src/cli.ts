@@ -19,6 +19,9 @@ const USAGE = `siesta: an append-only memory for agents, with naps the tool chec
   siesta forget <a-b>                 drop a summary and everything above it
   siesta import-optmem <memory dir>   load an OptMem memory (LOG.txt, TREE/) into an empty one, ids kept; reads only
 
+SIESTA_COMMAND is what agents run, in the wake and nap prompts (default siesta).
+SIESTA_TITLE names the memory in the wake's heading (default this machine).
+
 Provenance is one of ${PROVENANCES.map((tag) => `--${tag}`).join(" ")}.`;
 
 function sourceOf(text: string | undefined): Source {
@@ -63,10 +66,11 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   const store = new FileStore({ dir });
-  const book = new MemoryBook({ store, limits, command: "siesta" });
+  // A wrapper that serves several memories (one per project, say) tells agents its own command.
+  const book = new MemoryBook({ store, limits, command: process.env.SIESTA_COMMAND || "siesta" });
   switch (command) {
     case "wake": {
-      const wake = await book.wake({ title: "this machine", visible: all, view: "local", now: new Date() });
+      const wake = await book.wake({ title: process.env.SIESTA_TITLE || "this machine", visible: all, view: "local", now: new Date() });
       process.stdout.write(`${wake.text}\n`);
       return 0;
     }
