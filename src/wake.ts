@@ -1,5 +1,5 @@
 import { type EntryView, viewsOf } from "./log.ts";
-import { linesFor, nodeMap, pendingNaps } from "./nap.ts";
+import { linesFor, nodeMap, pendingNaps, type Visible } from "./nap.ts";
 import { normalise, sourceTag, tagText } from "./text.ts";
 import { type Block, blockName, cover, halvesOf } from "./tree.ts";
 import {
@@ -11,8 +11,7 @@ import {
   type SummaryNode,
 } from "./types.ts";
 
-/** The host's live check: may every person in this conversation read this source now? */
-export type Visible = (source: Source) => boolean;
+export type { Visible } from "./nap.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const UNCONFIRMED_AFTER_DAYS = 7;
@@ -26,6 +25,9 @@ function entryLine(view: EntryView): string {
 const nodeLine = (node: SummaryNode): string =>
   `${blockName([node.lo, node.hi])} ${tagText(node.tags)} ${node.sources.map(sourceTag).join(" ")} ${node.text}`;
 
+/** One line of the wake. A sealed one holds the place of a line the host did not open. */
+type WakeLine = Readonly<{ kind: "summary" | "entry" | "sealed"; text: string }>;
+
 /** One block as the wake shows it: its summary when visible, else its visible parts. */
 function renderBlock({
   block,
@@ -37,15 +39,16 @@ function renderBlock({
   views: readonly EntryView[];
   nodes: ReadonlyMap<string, SummaryNode>;
   visible: Visible;
-}): string[] {
+}): WakeLine[] {
   const [lo, hi] = block;
   if (hi - lo === 1) {
     const view = views[lo];
     if (!view || view.removed || view.applied) return [];
-    return view.sources.every(visible) ? [entryLine(view)] : [];
+    if (view.entry.sealed) return [{ kind: "sealed", text: "" }];
+    return view.sources.every(visible) ? [{ kind: "entry", text: entryLine(view) }] : [];
   }
   const node = nodes.get(`${lo}-${hi}`);
-  if (node && node.sources.every(visible)) return [nodeLine(node)];
+  if (node && node.sources.every(visible)) return [{ kind: "summary", text: nodeLine(node) }];
   return halvesOf(block).flatMap((half) => renderBlock({ block: half, views, nodes, visible }));
 }
 
@@ -63,6 +66,8 @@ export type WakeInput = {
   readonly command: string;
   /** Entries at or after this id go in "New since this session started". */
   readonly since?: number;
+  /** Naps to ask for, when the host already counted them: 0 asks for none. */
+  readonly pending?: number;
 };
 
 export type Wake = {
@@ -99,16 +104,36 @@ export function header({ title, command, view, at, pending }: {
 
 /** Missing naps or hidden summaries open into more lines; past this share of the budget the oldest are left out. */
 export const OVER_BUDGET = 1.25;
+/** The share of the budget the newest entries keep, however much the summaries take. */
+export const ENTRIES_SHARE = 0.25;
 
-function withinBudget({ lines, bytes, command }: { lines: string[]; bytes: number; command: string }): string[] {
-  let used = 0;
-  let first = lines.length;
-  while (first > 0 && used + (lines[first - 1] as string).length + 1 <= bytes) {
-    first -= 1;
-    used += (lines[first] as string).length + 1;
+/** Every summary stays; the oldest lines without one are left out when the wake is too long. */
+function withinBudget({ lines, bytes, command, pending }: {
+  lines: readonly WakeLine[];
+  bytes: number;
+  command: string;
+  pending: number;
+}): string[] {
+  const size = (line: WakeLine) => line.text.length + 1;
+  const summaries = lines.filter((line) => line.kind === "summary").reduce((sum, line) => sum + size(line), 0);
+  let left = Math.max(bytes - summaries, Math.floor(bytes * ENTRIES_SHARE));
+  let out = 0;
+  let full = false;
+  const kept: string[] = [];
+  for (const line of lines.toReversed()) {
+    if (line.kind !== "summary") {
+      full ||= line.kind === "sealed" || size(line) > left;
+      if (full) {
+        out += 1;
+        continue;
+      }
+      left -= size(line);
+    }
+    kept.push(line.text);
   }
-  if (first === 0) return lines;
-  return [`(${first} older lines left out until naps catch up: run \`${command} nap\`, or \`${command} recall\` to search them)`, ...lines.slice(first)];
+  if (out === 0) return kept.reverse();
+  const nap = pending > 0 ? ` until naps catch up: run \`${command} nap\`, or` : ":";
+  return [`(${out} older line${out === 1 ? "" : "s"} without a summary left out${nap} \`${command} recall\` to search them)`, ...kept.reverse()];
 }
 
 export function renderWake(input: WakeInput): Wake {
@@ -119,7 +144,8 @@ export function renderWake(input: WakeInput): Wake {
   const byKey = nodeMap(nodes);
   const blocks = cover({ total: upTo, lines: linesFor(limits.wakeTokens) });
   const rendered = blocks.flatMap((block) => renderBlock({ block, views, nodes: byKey, visible }));
-  const memory = withinBudget({ lines: rendered, bytes: Math.floor(limits.wakeTokens * 4 * OVER_BUDGET), command: input.command });
+  const pending = input.pending ?? pendingNaps({ entries, nodes, limits, visible }).length;
+  const memory = withinBudget({ lines: rendered, bytes: Math.floor(limits.wakeTokens * 4 * OVER_BUDGET), command: input.command, pending });
   const fresh = views
     .slice(upTo)
     .filter((view) => !view.removed && !view.applied && view.sources.every(visible))
@@ -136,7 +162,6 @@ export function renderWake(input: WakeInput): Wake {
     )
     .slice(0, UNCONFIRMED_MAX)
     .map(entryLine);
-  const pending = pendingNaps({ entries, nodes, limits }).length;
   const tail = fresh.length > 0 ? ["## New since this session started", ...fresh].join("\n") : "";
   const text = [
     ...header({ title: input.title, command: input.command, view: input.view, at: input.now.toISOString(), pending }),

@@ -6,7 +6,7 @@ import {
   prepareNote,
   rootOf,
 } from "./log.ts";
-import { checkNap, napPrompt, pendingNaps } from "./nap.ts";
+import { checkNap, isOpened, napPrompt, pendingNaps } from "./nap.ts";
 import { checkLine } from "./text.ts";
 import { type Block, blockName, parseBlock } from "./tree.ts";
 import {
@@ -27,6 +27,8 @@ import { recall, renderWake, type Visible, type Wake, zoom } from "./wake.ts";
 export interface MemoryStore {
   entries(): Promise<readonly Entry[]>;
   nodes(): Promise<readonly SummaryNode[]>;
+  /** Both at once, for a store that decides what to open of one from the other. */
+  snapshot?(): Promise<{ readonly entries: readonly Entry[]; readonly nodes: readonly SummaryNode[] }>;
   append(entries: readonly Omit<Entry, "id">[]): Promise<readonly Entry[]>;
   /** Bulk load with ids kept; refuses unless the log is empty. */
   importEntries(entries: readonly Entry[]): Promise<void>;
@@ -37,6 +39,12 @@ export interface MemoryStore {
   blank(id: number): Promise<void>;
 }
 
+/** What may be read where the commands run; a host may need the log to answer. */
+export type VisibleHere = (log: {
+  readonly entries: readonly Entry[];
+  readonly nodes: readonly SummaryNode[];
+}) => Visible | Promise<Visible>;
+
 export type Outcome = { readonly message: string; readonly nextNap?: string | undefined };
 
 /** One layer of memory over a store: the commands of `laze memory`. */
@@ -44,27 +52,48 @@ export class MemoryBook {
   readonly store: MemoryStore;
   readonly limits: Limits;
   readonly command: string;
-  constructor({ store, limits, command }: { store: MemoryStore; limits: Limits; command: string }) {
+  /** Naps join only lines this shows; everything shows by default. */
+  readonly visibleHere: VisibleHere;
+  constructor({ store, limits, command, visibleHere = () => () => true }: {
+    store: MemoryStore;
+    limits: Limits;
+    command: string;
+    visibleHere?: VisibleHere;
+  }) {
     this.store = store;
     this.limits = limits;
     this.command = command;
+    this.visibleHere = visibleHere;
+  }
+
+  private async readBoth() {
+    const [entries, nodes] = await Promise.all([this.store.entries(), this.store.nodes()]);
+    return { entries, nodes };
   }
 
   private async load() {
-    const [entries, nodes] = await Promise.all([this.store.entries(), this.store.nodes()]);
+    const { entries, nodes } = this.store.snapshot ? await this.store.snapshot() : await this.readBoth();
     entries.forEach((entry, index) => {
       if (entry.id !== index) throw new Error(`memory log is not dense at #${index}`);
     });
     return { entries, nodes };
   }
 
-  /** The prompt of the next nap, or undefined when nothing is pending. */
-  async nextNap(): Promise<string | undefined> {
+  /** The naps to do here, and the first one whose entries are all opened. */
+  private async naps() {
     const { entries, nodes } = await this.load();
-    const pending = pendingNaps({ entries, nodes, limits: this.limits });
-    const block = pending[0];
-    if (!block) return undefined;
-    return napPrompt({ block, entries, nodes, limits: this.limits, command: this.command, left: pending.length - 1 });
+    const limits = this.limits;
+    const visible = await this.visibleHere({ entries, nodes });
+    const pending = pendingNaps({ entries, nodes, limits, visible });
+    const next = pending.find((block) => isOpened({ block, entries, nodes, limits }));
+    return { entries, nodes, pending, next };
+  }
+
+  /** The prompt of the next nap, or undefined when none is left to do here. */
+  async nextNap(): Promise<string | undefined> {
+    const { entries, nodes, pending, next } = await this.naps();
+    if (!next) return undefined;
+    return napPrompt({ block: next, entries, nodes, limits: this.limits, command: this.command, left: pending.length - 1 });
   }
 
   async note(input: NoteInput): Promise<Outcome & { entry: Entry }> {
@@ -133,14 +162,12 @@ export class MemoryBook {
   }
 
   async nap({ block: name, text, napper, at }: { block?: string | undefined; text?: string | undefined; napper: string; at: string }): Promise<Outcome> {
-    const { entries, nodes } = await this.load();
-    const pending = pendingNaps({ entries, nodes, limits: this.limits });
+    const { entries, nodes, next } = await this.naps();
     if (name === undefined || text === undefined) {
       const next = await this.nextNap();
       return { message: next ?? "Nothing left to compress." };
     }
     const block = parseBlock(name);
-    const next = pending[0];
     if (!next) return { message: "Nothing left to compress." };
     if (block[0] !== next[0] || block[1] !== next[1]) {
       if (nodes.some((node) => node.lo === block[0] && node.hi === block[1])) {
@@ -187,12 +214,14 @@ export class MemoryBook {
     view,
     now,
     since,
+    pending,
   }: {
     title: string;
     visible: Visible;
     view: string;
     now: Date;
     since?: number;
+    pending?: number;
   }): Promise<Wake> {
     const { entries, nodes } = await this.load();
     return renderWake({
@@ -205,6 +234,7 @@ export class MemoryBook {
       now,
       command: this.command,
       ...(since !== undefined ? { since } : {}),
+      ...(pending !== undefined ? { pending } : {}),
     });
   }
 }

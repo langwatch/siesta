@@ -80,7 +80,7 @@ describe("wake budget", () => {
       await book.note({ text: `line ${i} ${"x".repeat(200)}`, tag: "observed", author: { kind: "agent", id: "a", name: "a" }, source: { kind: "you" }, at: "x" });
     }
     const wake = await book.wake({ title: "t", visible: () => true, view: "DM", now: new Date() });
-    assert.match(wake.text, /older lines left out until naps catch up/);
+    assert.match(wake.text, /older lines without a summary left out until naps catch up/);
     assert.match(wake.text, /line 59/);
     assert.doesNotMatch(wake.text, /line 0 /);
   });

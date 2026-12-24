@@ -89,16 +89,3 @@ export function cover({ total, lines }: { total: number; lines: number }): Block
   }
   return out;
 }
-
-/** The summary blocks a cover needs, with the halves a large block is napped from. */
-export function neededBlocks({ blocks, rawMax }: { blocks: readonly Block[]; rawMax: number }): Block[] {
-  const out = new Map<string, Block>();
-  const visit = (block: Block) => {
-    const size = block[1] - block[0];
-    if (size < 2) return;
-    out.set(`${block[0]}-${block[1]}`, block);
-    if (size > rawMax) for (const half of halvesOf(block)) visit(half);
-  };
-  for (const block of blocks) visit(block);
-  return [...out.values()].sort((a, b) => a[1] - a[0] - (b[1] - b[0]) || a[0] - b[0]);
-}

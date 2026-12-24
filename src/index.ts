@@ -1,8 +1,8 @@
-export { ArrayStore, MemoryBook, type MemoryStore, type Outcome } from "./book.ts";
+export { ArrayStore, MemoryBook, type MemoryStore, type Outcome, type VisibleHere } from "./book.ts";
 export { ruleCandidates, rulesMissing } from "./extract.ts";
 export { entryToMarkdown, logFromMarkdown, logToMarkdown, nodeFromMarkdown, nodeToMarkdown } from "./format.ts";
 export { checkTarget, type EntryView, type NoteInput, nodesAbove, nodesFrom, prepareNote, rootOf, viewsOf } from "./log.ts";
-export { checkNap, linesFor, napPrompt, pendingNaps } from "./nap.ts";
+export { checkNap, isOpened, linesFor, napPrompt, pendingNaps, rawRangesOf } from "./nap.ts";
 export { entriesFromOptMem, nodesFromOptMem, type OptMemLine, parseOptMemLog, provenanceOf, sourceOf } from "./optmem.ts";
 export { bytesOf, quotesOf, sourceKey, sourceTag } from "./text.ts";
 export { type Block, blockName, cover, parseBlock } from "./tree.ts";

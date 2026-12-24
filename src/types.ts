@@ -46,6 +46,8 @@ export type Entry = {
   readonly removes?: number;
   /** Set on an entry whose text was blanked by a removal. */
   readonly blanked?: boolean;
+  /** The host did not open this entry: it counts as a line, and its text and source are unknown. */
+  readonly sealed?: boolean;
 };
 
 /** A summary of entries [lo, hi). Ranges are aligned powers of two, as in OptMem. */

@@ -10,10 +10,12 @@ import {
   MemoryError,
   napPrompt,
   type Source,
+  type SummaryNode,
   logFromMarkdown,
   logToMarkdown,
   parseBlock,
   pendingNaps,
+  renderWake,
   ruleCandidates,
   rulesMissing,
 } from "../src/index.ts";
@@ -330,6 +332,93 @@ describe("wake, visibility, recall and zoom", () => {
     assert.match(out, /# #0-1 \[observed\] \[you\] lines 0 and 1/);
     assert.match(out, /napped by: agent nova/);
     assert.match(out, /#1 \[observed\] \[you\] line 1/);
+  });
+});
+
+describe("a wake over its budget", () => {
+  const lineOf = (id: number, extra: Partial<Entry> = {}): Entry => ({
+    id,
+    at,
+    author: agent,
+    tag: "observed",
+    source: dm,
+    text: `line ${id} ${"x".repeat(100)}`,
+    pins: [],
+    ...extra,
+  });
+  const logOf = (total: number, extra: (id: number) => Partial<Entry> = () => ({})) =>
+    Array.from({ length: total }, (_, id) => lineOf(id, extra(id)));
+  const limits = { ...tiny, rawMax: 16 };
+  const wakeOf = (entries: Entry[], nodes: SummaryNode[], visible = (_: Source) => true) =>
+    renderWake({ title: "Owen", entries, nodes, limits, visible, view: "DM", now: new Date(at), command: "laze memory" });
+  const napped = (entries: Entry[], block: readonly [number, number]) =>
+    checkNap({ block, text: `summary of ${block[0]} to ${block[1] - 1}`, entries, nodes: [], limits, napper: "a", at });
+
+  it("keeps an old summary and leaves out the oldest lines without one", () => {
+    const entries = logOf(200);
+    const wake = wakeOf(entries, [napped(entries, [0, 16])]);
+    assert.match(wake.text, /#0-15 .*summary of 0 to 15/);
+    assert.doesNotMatch(wake.text, /#16 \[/);
+    assert.match(wake.text, /#199 \[/);
+    assert.match(wake.text, /\(\d+ older lines without a summary left out until naps catch up/);
+  });
+
+  it("counts an unopened line as pending and left out, as an opened one", () => {
+    const opened = logOf(200);
+    const sealed = logOf(200, (id) => (id < 120 ? { sealed: true, text: "", source: { kind: "team" } } : {}));
+    assert.equal(wakeOf(sealed, []).pending, wakeOf(opened, []).pending);
+    const left = (text: string) => Number(/\((\d+) older/.exec(text)?.[1]);
+    assert.equal(left(wakeOf(sealed, []).text), left(wakeOf(opened, []).text));
+  });
+
+  it("asks first for the nap that takes the most lines out, the oldest of those", () => {
+    const entries = logOf(200);
+    const pending = pendingNaps({ entries, nodes: [], limits });
+    assert.deepEqual(pending[0], [0, 16]);
+    const next = pendingNaps({ entries, nodes: [napped(entries, [0, 16])], limits });
+    assert.deepEqual(next[0], [16, 32]);
+    const sizes = pending.filter(([lo, hi]) => hi - lo <= 16).map(([lo, hi]) => hi - lo);
+    assert.deepEqual(sizes, [...sizes].sort((a, b) => b - a));
+  });
+
+  it("naps around a line hidden here, and never joins it", () => {
+    const entries = logOf(200, (id) => ({ source: id === 5 ? deals : ops }));
+    const inOps = (source: Source) => source.kind === "conversation" && source.id === "C_ops";
+    const pending = pendingNaps({ entries, nodes: [], limits, visible: inOps });
+    assert.ok(pending.length > 0);
+    assert.ok(pending.every(([lo, hi]) => hi <= 5 || lo > 5));
+    assert.ok(pending.some(([lo, hi]) => lo === 0 && hi === 4));
+    assert.ok(pendingNaps({ entries, nodes: [], limits }).some(([lo, hi]) => lo === 0 && hi === 16));
+  });
+
+  it("asks for the parts of a summary that is hidden here", () => {
+    const entries = logOf(200, (id) => ({ source: id === 5 ? deals : ops }));
+    const inOps = (source: Source) => source.kind === "conversation" && source.id === "C_ops";
+    const pending = pendingNaps({ entries, nodes: [napped(entries, [0, 16])], limits, visible: inOps });
+    assert.ok(pending.some(([lo, hi]) => lo === 8 && hi === 16));
+  });
+
+  it("refuses a nap of a block with a line hidden here, and says the one to do", async () => {
+    const entries = logOf(200, (id) => ({ source: id === 5 ? deals : ops }));
+    const inOps = (source: Source) => source.kind === "conversation" && source.id === "C_ops";
+    const memory = new MemoryBook({ store: new ArrayStore({ entries }), limits, command: "laze memory", visibleHere: () => inOps });
+    const error = await refusal(memory.nap({ block: "0-15", text: "x", napper: "a", at }));
+    assert.match(error.message, /the next is 16-31/);
+    const { message } = await memory.nap({ napper: "a", at });
+    assert.match(message, /Compress memories #16-31/);
+  });
+
+  it("empties the queue when every nap offered is done, and the wake then fits", async () => {
+    const entries = logOf(300);
+    const memory = new MemoryBook({ store: new ArrayStore({ entries }), limits, command: "laze memory" });
+    for (let i = 0; i < 100; i += 1) {
+      const block = /nap (\d+-\d+) "/.exec((await memory.nap({ napper: "a", at })).message)?.[1];
+      if (!block) break;
+      await memory.nap({ block, text: `summary of ${block}`, napper: "a", at });
+    }
+    const wake = await memory.wake({ title: "Owen", visible: () => true, view: "DM", now: new Date(at) });
+    assert.equal(wake.pending, 0);
+    assert.doesNotMatch(wake.text, /left out/);
   });
 });
 

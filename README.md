@@ -128,7 +128,8 @@ what's different, and why. the numbers are from 12 days of optmem on the agents 
 - **scope per entry.** one memory serves dms and channels without leaking one into the other.
 - **`correct` redoes the summaries.** in optmem a correction is a new note and the old summary keeps saying the wrong thing until someone runs `forget` and `nap`. one sat next to its correction for three days.
 - **capture helpers.** the owner corrected agents 30 times in 12 days (4.5% of his messages), and 11 of the 30 were never noted. `ruleCandidates` spots rule-like sentences in a message and `rulesMissing` spots rules in a compaction summary that memory doesn't have. both only suggest a note; the agent decides.
-- **wake never refuses.** optmem won't wake until a pending nap is done, which a system prompt can't wait for. a missing summary shows as its halves, and past 125% of the budget the oldest lines are left out with a line saying so.
+- **wake never refuses.** optmem won't wake until a pending nap is done, which a system prompt can't wait for. a missing summary shows as its halves. past 125% of the budget the oldest lines that have no summary are left out, with a line saying so. a summary is never left out.
+- **naps where they fit.** the next nap is the one that takes the most lines out of the wake, oldest first. a nap only joins lines everyone in the conversation may read, so a line hidden there never blocks the queue.
 - **recall forgives.** any case, one typo per word. optmem's case-sensitive regex made agents miss things.
 - **markdown log.** one section per entry with a meta comment, so the file reads fine and parses back to the same entries. hosts keep entries wherever they like through `MemoryStore`; laze keeps them in postgres, encrypted per workspace.
 

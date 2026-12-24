@@ -9,7 +9,7 @@ import {
   tagText,
   uniq,
 } from "./text.ts";
-import { type Block, blockName, cover, halvesOf, neededBlocks } from "./tree.ts";
+import { type Block, blockName, cover, halvesOf } from "./tree.ts";
 import {
   type Entry,
   type Limits,
@@ -28,27 +28,98 @@ const keyOf = ([lo, hi]: Block) => `${lo}-${hi}`;
 export const nodeMap = (nodes: readonly SummaryNode[]) =>
   new Map(nodes.map((node) => [keyOf([node.lo, node.hi]), node]));
 
-/** The summaries the wake needs that are not napped yet, in the order they must be napped. */
+/** The host's live check: may every person in this conversation read this source now? */
+export type Visible = (source: Source) => boolean;
+
+const live = (view: EntryView): boolean => !view.removed && !view.applied;
+
+/** Entries a block still shows: a block with one or none renders as is and needs no nap. */
+const liveIn = ({ block: [lo, hi], views }: { block: Block; views: readonly EntryView[] }): number =>
+  views.slice(lo, hi).filter(live).length;
+
+/**
+ * The summaries the wake needs here that are not napped yet, in the order to nap them: the one
+ * that takes the most lines out of the wake first, then the oldest. With `visible`, a block that
+ * holds a line hidden here is opened into its halves, so a nap never joins a line someone here
+ * may not read and never waits for one. A sealed line counts as visible until it is opened.
+ */
 export function pendingNaps({
   entries,
   nodes,
   limits,
+  visible = () => true,
 }: {
   entries: readonly Entry[];
   nodes: readonly SummaryNode[];
   limits: Limits;
+  visible?: Visible;
 }): Block[] {
   const have = nodeMap(nodes);
   const views = viewsOf({ entries });
-  const blocks = cover({ total: entries.length, lines: linesFor(limits.wakeTokens) });
-  return neededBlocks({ blocks, rawMax: limits.rawMax }).filter(
-    (block) => !have.has(keyOf(block)) && liveIn({ block, views }) > 1,
-  );
+  const shownHere = (view: EntryView) => view.entry.sealed === true || view.sources.every(visible);
+  const showsHere = (block: Block): boolean => {
+    const node = have.get(keyOf(block));
+    if (node) return node.sources.every(visible);
+    const [lo, hi] = block;
+    if (hi - lo <= limits.rawMax) return views.slice(lo, hi).filter(live).every(shownHere);
+    return halvesOf(block).every(showsHere);
+  };
+  /** Lines the wake prints for a block today. */
+  const linesOf = (block: Block): number => {
+    const node = have.get(keyOf(block));
+    if (node?.sources.every(visible)) return 1;
+    if (block[1] - block[0] === 1) return views.slice(...block).filter((view) => live(view) && shownHere(view)).length;
+    return halvesOf(block).reduce((sum, half) => sum + linesOf(half), 0);
+  };
+  const ready = (block: Block): boolean =>
+    block[1] - block[0] <= limits.rawMax ||
+    halvesOf(block).every((half) => have.has(keyOf(half)) || liveIn({ block: half, views }) <= 1);
+  const out = new Map<string, Block>();
+  const visit = (block: Block): void => {
+    const size = block[1] - block[0];
+    if (size < 2 || liveIn({ block, views }) <= 1) return;
+    const node = have.get(keyOf(block));
+    if (node?.sources.every(visible)) return;
+    const napped = node === undefined && showsHere(block);
+    if (napped) out.set(keyOf(block), block);
+    if (!napped || size > limits.rawMax) for (const half of halvesOf(block)) visit(half);
+  };
+  for (const block of cover({ total: entries.length, lines: linesFor(limits.wakeTokens) })) visit(block);
+  return [...out.values()]
+    .map((block) => ({ block, ready: ready(block), lines: linesOf(block) }))
+    .sort((a, b) => Number(b.ready) - Number(a.ready) || (a.ready ? b.lines - a.lines : a.block[1] - a.block[0] - (b.block[1] - b.block[0])) || a.block[0] - b.block[0])
+    .map(({ block }) => block);
 }
 
-/** Entries a block still shows: a block with one or none renders as is and needs no nap. */
-const liveIn = ({ block: [lo, hi], views }: { block: Block; views: readonly EntryView[] }): number =>
-  views.slice(lo, hi).filter((view) => !view.removed && !view.applied).length;
+/** Whether the host opened everything a nap of this block reads. */
+export function isOpened({
+  block,
+  entries,
+  nodes,
+  limits,
+}: {
+  block: Block;
+  entries: readonly Entry[];
+  nodes: readonly SummaryNode[];
+  limits: Limits;
+}): boolean {
+  return rawRangesOf({ block, nodes, limits }).every(([lo, hi]) => entries.slice(lo, hi).every((entry) => !entry.sealed));
+}
+
+/** The entries a nap of this block reads as they are: all of a small block, a large one's halves without a summary. */
+export function rawRangesOf({
+  block,
+  nodes,
+  limits,
+}: {
+  block: Block;
+  nodes: readonly SummaryNode[];
+  limits: Limits;
+}): Block[] {
+  if (block[1] - block[0] <= limits.rawMax) return [block];
+  const have = nodeMap(nodes);
+  return halvesOf(block).filter((half) => !have.has(keyOf(half)));
+}
 
 type Inputs = {
   lines: string[];
