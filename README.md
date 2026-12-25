@@ -40,13 +40,15 @@ needs node 22.18 or newer. the memory lives in `~/.siesta`, or wherever `SIESTA_
 
 ## set up with claude code
 
-three steps: a script that writes the wake to a file, two hooks that run it, and a block in `CLAUDE.md` that imports the file and tells the agent how to use siesta.
+three steps: a script, one hook on four events that runs it, and a block in `CLAUDE.md` that imports the wake and tells the agent how to use siesta.
+
+the wake file is rendered once a day, after 05:00. claude code sends its instructions again in full when an imported file changed (after a resume), so the file stays the same all day. lines written since then reach running agents and subagents through the hook, as a short addition at the end of the conversation, once per agent and again after a compaction.
 
 1. copy the script:
 
    ```sh
    cp docs/claude-code/refresh-wake.sh ~/.siesta/refresh-wake.sh
-   ~/.siesta/refresh-wake.sh   # writes ~/.siesta/WAKE.md
+   ~/.siesta/refresh-wake.sh lines   # writes ~/.siesta/WAKE.md
    ```
 
 2. add the hooks to `~/.claude/settings.json` (merge with hooks you already have):
@@ -55,10 +57,16 @@ three steps: a script that writes the wake to a file, two hooks that run it, and
    {
      "hooks": {
        "SessionStart": [
-         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh" }] }
+         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh hook" }] }
+       ],
+       "SubagentStart": [
+         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh hook" }] }
+       ],
+       "UserPromptSubmit": [
+         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh hook" }] }
        ],
        "PostToolUse": [
-         { "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh post-tool" }] }
+         { "matcher": "", "hooks": [{ "type": "command", "command": "~/.siesta/refresh-wake.sh hook" }] }
        ]
      }
    }
@@ -66,7 +74,7 @@ three steps: a script that writes the wake to a file, two hooks that run it, and
 
 3. paste [docs/claude-code/CLAUDE.md](docs/claude-code/CLAUDE.md) into `~/.claude/CLAUDE.md`. its `@~/.siesta/WAKE.md` line imports the memory into every session and subagent, and the rest tells the agent when to note, nap, correct and recall. turn off the harness's own memory feature so the two don't compete.
 
-start a new session: the memory block shows up at the top, and the first `siesta note` rewrites it.
+start a new session: the memory block shows up at the top, and a `siesta note` written anywhere on the machine shows up in it at the next message or tool call. `~/.siesta/refresh-wake.sh new` prints the lines the block does not have yet.
 
 ## use
 
