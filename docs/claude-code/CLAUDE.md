@@ -1,9 +1,9 @@
 <siesta>
 ## Memory
 
-Your memory is Siesta. The `<memory>` block below is `siesta wake`, rewritten by
-hooks at session start and after every memory write. Every session and subagent
-gets it.
+Your memory is Siesta. The `<memory>` block below is `siesta wake`, rendered once
+a day. Newer lines reach every session and subagent in the conversation, under
+"New memories (Siesta)".
 
 @~/.siesta/WAKE.md
 
