@@ -18,14 +18,14 @@ const siesta = (...args: string[]) => run(join(bin, "siesta"), args);
 const wakeFile = () => readFileSync(join(home, ".siesta/WAKE.md"), "utf8");
 
 /** What the hook adds to the conversation of one agent. */
-function hook(event: string, { session = "s1", agent = "", source = "", command = "ls" } = {}): string {
+function hook(event: string, { session = "s1", agent = "", source = "", tool = "Bash", command = "ls" } = {}): string {
   const payload = {
     session_id: session,
     cwd: "/",
     ...(agent ? { agent_id: agent } : {}),
     hook_event_name: event,
     ...(source ? { source } : {}),
-    ...(event === "PostToolUse" ? { tool_name: "Bash", tool_input: { command, agent_id: "not-this-one" } } : {}),
+    ...(event === "PostToolUse" ? { tool_name: tool, tool_input: { command, agent_id: "not-this-one" } } : {}),
   };
   const out = run(script, ["hook"], JSON.stringify(payload));
   return out ? JSON.parse(out).hookSpecificOutput.additionalContext : "";
@@ -43,7 +43,8 @@ describe("docs/claude-code/refresh-wake.sh", () => {
   });
   after(() => rmSync(bin, { recursive: true, force: true }));
   beforeEach(() => {
-    if (home) rmSync(home, { recursive: true, force: true });
+    // A session start leaves a refresh running in the background, which can still write here.
+    if (home) rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
     home = mkdtempSync(join(tmpdir(), "siesta-home-"));
     mkdirSync(join(home, ".siesta"));
     env = { HOME: home, PATH: `${bin}:${process.env.PATH}` };
@@ -62,6 +63,13 @@ describe("docs/claude-code/refresh-wake.sh", () => {
     assert.equal(hook("PostToolUse"), "");
     assert.match(hook("SubagentStart", { agent: "a1" }), /quoted/);
     assert.equal(hook("PostToolUse", { agent: "a1" }), "");
+  });
+
+  it("keeps a line for the next call when the tool starts an agent", () => {
+    hook("SessionStart", { source: "startup" });
+    write("note", "--verified", "fresh");
+    assert.equal(hook("PostToolUse", { tool: "Agent" }), "");
+    assert.match(hook("PostToolUse"), /fresh/);
   });
 
   it("numbers a write made in the tool call the hook is called for", () => {

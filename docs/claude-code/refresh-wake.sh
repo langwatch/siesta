@@ -44,6 +44,9 @@ if [ "${1:-}" = hook ]; then
   case "$head" in *'"agent_id":"'*) a="${head#*\"agent_id\":\"}"; a="${a%%\"*}" ;; esac
   case "$s$a" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
   case "$ev" in SessionStart|SubagentStart|UserPromptSubmit|PostToolUse) ;; *) exit 0 ;; esac
+  # A plugin starts agents through this tool as well, and what a hook adds to that call
+  # reaches no conversation: the next tool call or prompt shows the lines.
+  case "${in#"$head"}" in '"tool_name":"Agent"'*|'"tool_name":"Task"'*) exit 0 ;; esac
   F="$SEEN/$s.$a"; B="$SEEN/$s.base"
   mark=""
   { read -r mark < "$F"; } 2>/dev/null
