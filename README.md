@@ -122,7 +122,7 @@ refused: nap 712-715 loses 2 verbatim spans
 fix the line and run the same command again. Nothing was written.
 ```
 
-the byte limit grows by the size of what has to be kept, so a nap is never impossible.
+the byte limit grows by the size of what has to be kept, up to 5,000 bytes (`napBytes`). past that the oldest quotes are let go, then the oldest pins, and the prompt says how many: the log still has them. so a nap is never impossible.
 
 ## what changed from optmem
 

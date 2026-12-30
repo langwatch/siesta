@@ -128,7 +128,24 @@ type Inputs = {
   pins: string[];
   quotes: string[];
   inferredFrom: string[];
+  /** Older quotes and pins let go so the line stays within `napBytes`. */
+  letGo: number;
 };
+
+/**
+ * The spans a nap must keep, within the longest line one is offered: the oldest quotes are let
+ * go first, then the oldest pins. The log still holds every one of them.
+ */
+function withinNapBytes({ pins, quotes, limits }: { pins: readonly string[]; quotes: readonly string[]; limits: Limits }) {
+  const room = limits.napBytes - limits.entryBytes;
+  const keptPins = [...pins];
+  const keptQuotes = [...quotes];
+  while (keptPins.length + keptQuotes.length > 0 && requiredBytes([...keptPins, ...keptQuotes]) > room) {
+    (keptQuotes.length > 0 ? keptQuotes : keptPins).shift();
+  }
+  const letGo = pins.length + quotes.length - keptPins.length - keptQuotes.length;
+  return { pins: keptPins, quotes: keptQuotes, letGo };
+}
 
 function viewLine(view: EntryView): string {
   const { entry } = view;
@@ -152,7 +169,7 @@ function inputsOf({
   limits: Limits;
 }): Inputs {
   const [lo, hi] = block;
-  const out: Inputs = { lines: [], tags: [], sources: [], pins: [], quotes: [], inferredFrom: [] };
+  const out: Inputs = { lines: [], tags: [], sources: [], pins: [], quotes: [], inferredFrom: [], letGo: 0 };
   const raw = (from: number, to: number, liveOnly = false) => {
     for (const view of views.slice(from, to)) {
       const dead = view.removed || view.applied;
@@ -188,13 +205,13 @@ function inputsOf({
   }
   out.tags = PROVENANCES.filter((tag) => out.tags.includes(tag));
   out.sources = uniq(out.sources, sourceKey);
-  out.pins = uniq(out.pins);
-  out.quotes = uniq(out.quotes);
-  return out;
+  return { ...out, ...withinNapBytes({ pins: uniq(out.pins), quotes: uniq(out.quotes), limits }) };
 }
 
 export const napLimit = ({ inputs, limits }: { inputs: Pick<Inputs, "pins" | "quotes">; limits: Limits }) =>
   limits.entryBytes + requiredBytes([...inputs.pins, ...inputs.quotes]);
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** The prompt for the next nap, as the tool prints it to the working agent. */
 export function napPrompt({
@@ -226,6 +243,9 @@ export function napPrompt({
     "",
     ...inputs.lines.map((line) => `  ${line}`),
     ...(keep.length > 0 ? ["", "Keep verbatim:", ...keep] : []),
+    ...(inputs.letGo > 0
+      ? [`${plural(inputs.letGo, "older quote or pin", "older quotes and pins")} need not stay word for word: the log keeps them.`]
+      : []),
     "",
     ...(left > 0 ? [`${left === 1 ? "1 nap remains" : `${left} naps remain`} after this one.`] : []),
     `Run: ${command} nap ${name} "<your line>"`,
@@ -283,7 +303,6 @@ export function checkNap({
       `refused: ${size} bytes, limit ${limit}\n  over the limit: "…${pastLimit(line, limit)}"\ncut ${size - limit} bytes and run again. Nothing was written.`,
     );
   }
-  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   return {
     lo: block[0],
     hi: block[1],
@@ -294,6 +313,6 @@ export function checkNap({
     quotes: inputs.quotes,
     napper,
     at,
-    checks: `${plural(inputs.quotes.length, "quote")} kept, ${plural(inputs.pins.length, "pin")} kept, ${inputs.inferredFrom.length} inferred`,
+    checks: `${plural(inputs.quotes.length, "quote")} kept, ${plural(inputs.pins.length, "pin")} kept, ${inputs.inferredFrom.length} inferred${inputs.letGo > 0 ? `, ${inputs.letGo} left to the log` : ""}`,
   };
 }

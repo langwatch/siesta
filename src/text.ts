@@ -2,7 +2,10 @@ import { MemoryError, PROVENANCES, type Provenance, type Source } from "./types.
 
 export const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
 
-/** The part of `text` past `limit` bytes, cut on a character boundary. */
+/** How much of an overlong line a refusal repeats. */
+const PAST_SHOWN = 400;
+
+/** The start of what is past `limit` bytes in `text`, cut on a character boundary. */
 export function pastLimit(text: string, limit: number): string {
   let used = 0;
   let index = 0;
@@ -11,7 +14,8 @@ export function pastLimit(text: string, limit: number): string {
     if (used > limit) break;
     index += char.length;
   }
-  return text.slice(index);
+  const past = text.slice(index);
+  return past.length > PAST_SHOWN ? `${past.slice(0, PAST_SHOWN)}…` : past;
 }
 
 /** Double-quoted spans, straight or curly, without the quotes. */

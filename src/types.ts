@@ -75,9 +75,11 @@ export type Limits = {
   readonly wakeTokens: number;
   /** Blocks up to this size are napped from raw entries; larger ones from their halves. */
   readonly rawMax: number;
+  /** The longest line a nap is ever offered, in bytes: older quotes and pins past it are let go. */
+  readonly napBytes: number;
 };
 
-export const DEFAULT_LIMITS: Limits = { entryBytes: 280, wakeTokens: 12_000, rawMax: 16 };
+export const DEFAULT_LIMITS: Limits = { entryBytes: 280, wakeTokens: 12_000, rawMax: 16, napBytes: 5_000 };
 
 /** The default budgets of the two layers (ADR-192). */
 export const LAYER_TOKENS = { person: 12_000, agent: 4_000 } as const;

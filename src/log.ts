@@ -149,5 +149,9 @@ export function checkTarget({ entries, id }: { entries: readonly Entry[]; id: nu
   return entry;
 }
 
+/** What a kept span takes beyond its own bytes: its two marks and a space. */
+const SPAN_MARKS = 3;
+
+/** The room the spans a nap must keep take in its line. */
 export const requiredBytes = (spans: readonly string[]): number =>
-  uniq(spans).reduce((sum, span) => sum + bytesOf(span), 0);
+  uniq(spans).reduce((sum, span) => sum + bytesOf(span) + SPAN_MARKS, 0);

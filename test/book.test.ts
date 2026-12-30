@@ -156,9 +156,69 @@ describe("naps", () => {
       ...Array.from({ length: 20 }, (_, i) => ({ text: `f${i}`, tag: "observed" as const })),
     ]);
     const prompt = await memory.nap({ napper: "a", at });
-    assert.match(prompt.message, /at most 480 bytes/);
+    assert.match(prompt.message, /at most 483 bytes/);
     const ok = await memory.nap({ block: "0-1", text: `${"x".repeat(250)} \`${long}\``, napper: "a", at });
     assert.match(ok.message, /saved/);
+  });
+
+  const quoted = (count: number, length: number) =>
+    Array.from({ length: count }, (_, i) => ({ text: `"${String(i).padStart(3, "0")}${"q".repeat(length - 3)}"`, tag: "said" as const }));
+  const offered = (prompt: string) => ({
+    limit: Number(/at most (\d+) bytes/.exec(prompt)?.[1]),
+    spans: [...prompt.matchAll(/^  quote  "(.*)"$/gm)].map((match) => match[1] ?? ""),
+    block: /^Compress memories #(\S+)/.exec(prompt)?.[1] ?? "",
+  });
+
+  it("offers room for many short quotes with their marks", async () => {
+    const memory = await filled(DEFAULT_LIMITS, []);
+    const spans = Array.from({ length: 16 }, (_, i) => Array.from({ length: 40 }, (_, j) => `"${i.toString(36)}${j.toString(36)}z"`).join(" "));
+    const entries = spans.map((text, id) => ({ id, at, author: agent, tag: "said" as const, source: dm, text, pins: [] }));
+    const line = `all: ${spans.join(" ")}`;
+    const node = checkNap({ block: [0, 16], text: line, entries, nodes: [], limits: memory.limits, napper: "a", at });
+    assert.equal(node.quotes.length, 640);
+  });
+
+  it("keeps every quote of sixteen full lines", async () => {
+    const entries = quoted(16, 278).map((line, id) => ({ id, at, author: agent, source: dm, pins: [], ...line }));
+    const prompt = napPrompt({ block: [0, 16], entries, nodes: [], limits: DEFAULT_LIMITS, command: "siesta" });
+    assert.equal(offered(prompt).spans.length, 16);
+    assert.doesNotMatch(prompt, /need not stay/);
+  });
+
+  it("never offers past napBytes, and every nap of a log of quotes can be finished", async () => {
+    const limits = { ...DEFAULT_LIMITS, wakeTokens: 600 };
+    const memory = await filled(limits, quoted(128, 278));
+    let prompt = (await memory.nap({ napper: "a", at })).message;
+    let naps = 0;
+    let shortened = 0;
+    while (prompt.startsWith("Compress")) {
+      const { limit, spans, block } = offered(prompt);
+      assert.ok(limit <= limits.napBytes, `${limit}`);
+      if (/need not stay word for word/.test(prompt)) shortened += 1;
+      const done = await memory.nap({ block, text: spans.map((span) => `"${span}"`).join(" "), napper: "a", at });
+      assert.match(done.message, /saved/);
+      naps += 1;
+      prompt = done.nextNap ?? "";
+    }
+    assert.ok(naps > 8);
+    assert.ok(shortened > 0);
+  });
+
+  it("lets the oldest quotes go before any pin, and says so", () => {
+    const limits = { ...DEFAULT_LIMITS, napBytes: 420 };
+    const entries = [
+      { id: 0, tag: "verified" as const, text: "run `kill -9 gateway`", pins: ["kill -9 gateway"] },
+      { id: 1, tag: "said" as const, text: `"${"a".repeat(100)}"`, pins: [] },
+      { id: 2, tag: "said" as const, text: `"${"b".repeat(100)}"`, pins: [] },
+      { id: 3, tag: "observed" as const, text: "done", pins: [] },
+    ].map((line) => ({ ...line, at, author: agent, source: dm }));
+    const prompt = napPrompt({ block: [0, 4], entries, nodes: [], limits, command: "siesta" });
+    assert.match(prompt, /pin    `kill -9 gateway`/);
+    assert.deepEqual(offered(prompt).spans, ["b".repeat(100)]);
+    assert.match(prompt, /1 older quote or pin need not stay word for word: the log keeps them/);
+    const text = `\`kill -9 gateway\` "${"b".repeat(100)}"`;
+    const node = checkNap({ block: [0, 4], text, entries, nodes: [], limits, napper: "a", at });
+    assert.equal(node.checks, "1 quote kept, 1 pin kept, 0 inferred, 1 left to the log");
   });
 });
 
